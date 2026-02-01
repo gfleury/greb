@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"io"
 
 	rc "github.com/bazelbuild/remote-apis-sdks/go/pkg/client"
 	"github.com/bazelbuild/remote-apis-sdks/go/pkg/command"
@@ -12,10 +13,36 @@ import (
 	"github.com/gfleury/greb/pkg/config"
 )
 
+// ExecutionOutput holds the execution result plus captured stdout/stderr.
+type ExecutionOutput struct {
+	Result   *command.Result
+	Metadata *command.Metadata
+	Stdout   []byte
+	Stderr   []byte
+}
+
 // Executor is the interface for executing remote actions.
 type Executor interface {
-	ExecuteAction(ctx context.Context, cmd *command.Command) (*command.Result, *command.Metadata)
+	ExecuteAction(ctx context.Context, cmd *command.Command, collectOutputs bool, streamTo io.Writer) *ExecutionOutput
 	Close() error
+}
+
+// teeOutErr wraps a RecordingOutErr and an io.Writer, forwarding
+// WriteOut/WriteErr to both so output is streamed in real-time while
+// still being buffered for later collection.
+type teeOutErr struct {
+	rec    *outerr.RecordingOutErr
+	stream io.Writer
+}
+
+func (t *teeOutErr) WriteOut(buf []byte) {
+	t.rec.WriteOut(buf)
+	t.stream.Write(buf)
+}
+
+func (t *teeOutErr) WriteErr(buf []byte) {
+	t.rec.WriteErr(buf)
+	t.stream.Write(buf)
 }
 
 // Client wraps the remote execution SDK client.
@@ -51,15 +78,30 @@ func New(ctx context.Context, cfg *config.Config) (*Client, error) {
 }
 
 // ExecuteAction runs a single command and returns the result with metadata.
-func (c *Client) ExecuteAction(ctx context.Context, cmd *command.Command) (*command.Result, *command.Metadata) {
+// When collectOutputs is true, stdout and stderr are captured in the returned ExecutionOutput.
+// When streamTo is non-nil, output is additionally written to that writer in real-time.
+func (c *Client) ExecuteAction(ctx context.Context, cmd *command.Command, collectOutputs bool, streamTo io.Writer) *ExecutionOutput {
 	opt := &command.ExecutionOptions{
 		AcceptCached:    false,
 		DoNotCache:      true,
 		DownloadOutputs: false,
 		DownloadOutErr:  true,
 	}
-	oe := outerr.NewRecordingOutErr()
-	return c.rexecClient.Run(ctx, cmd, opt, oe)
+	rec := outerr.NewRecordingOutErr()
+	var oe outerr.OutErr = rec
+	if streamTo != nil {
+		oe = &teeOutErr{rec: rec, stream: streamTo}
+	}
+	result, metadata := c.rexecClient.Run(ctx, cmd, opt, oe)
+	out := &ExecutionOutput{
+		Result:   result,
+		Metadata: metadata,
+	}
+	if collectOutputs {
+		out.Stdout = rec.Stdout()
+		out.Stderr = rec.Stderr()
+	}
+	return out
 }
 
 // Close closes the underlying gRPC connection.

@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "benchmark",
@@ -7,6 +7,19 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//pkg/action",
+        "//pkg/client",
+        "//pkg/config",
+        "//pkg/metrics",
+        "@com_github_bazelbuild_remote_apis_sdks//go/pkg/command",
+        "@com_github_bazelbuild_remote_apis_sdks//go/pkg/digest",
+    ],
+)
+
+go_test(
+    name = "benchmark_test",
+    srcs = ["orchestrator_test.go"],
+    embed = [":benchmark"],
+    deps = [
         "//pkg/client",
         "//pkg/config",
         "//pkg/metrics",

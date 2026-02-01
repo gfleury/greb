@@ -28,6 +28,13 @@ type ActionRecord struct {
 	ExitCode      int             `json:"exit_code"`
 	Error         string          `json:"error,omitempty"`
 	Timings       TimingBreakdown `json:"timings"`
+
+	Stdout            string            `json:"stdout,omitempty"`
+	Stderr            string            `json:"stderr,omitempty"`
+	OutputFileDigests map[string]string `json:"output_file_digests,omitempty"`
+	OutputDirDigests  map[string]string `json:"output_dir_digests,omitempty"`
+	StdoutDigest      string            `json:"stdout_digest,omitempty"`
+	StderrDigest      string            `json:"stderr_digest,omitempty"`
 }
 
 // ConcurrencyEvent records when the concurrency level changed.

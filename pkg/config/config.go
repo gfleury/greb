@@ -45,6 +45,14 @@ type Config struct {
 	// Cache busting
 	SaltMode SaltMode
 
+	// Output collection
+	CollectOutputs bool
+	PrintOutputs   bool
+	StreamOutputs  bool
+	OutputFiles    []string
+	OutputDirs     []string
+	BrowserURL     string
+
 	// Output
 	OutputFile string
 	Verbose    bool
@@ -59,6 +67,8 @@ func ParseFlags() *Config {
 	var commandStr string
 	var platformStr string
 	var saltMode string
+	var outputFilesStr string
+	var outputDirsStr string
 
 	flag.StringVar(&cfg.Endpoint, "endpoint", "", "gRPC endpoint (e.g. localhost:8980)")
 	flag.StringVar(&cfg.InstanceName, "instance-name", "", "RE API instance name")
@@ -81,6 +91,13 @@ func ParseFlags() *Config {
 	flag.DurationVar(&cfg.RampInterval, "ramp-interval", 10*time.Second, "Time between ramp-up steps")
 
 	flag.StringVar(&saltMode, "salt-mode", "env", "Cache busting mode: env, file, or both")
+
+	flag.BoolVar(&cfg.CollectOutputs, "collect-outputs", false, "Capture stdout/stderr and output file digest metadata in ActionRecord and JSON report")
+	flag.BoolVar(&cfg.PrintOutputs, "print-outputs", false, "Print each action's stdout/stderr to the terminal as actions complete")
+	flag.BoolVar(&cfg.StreamOutputs, "stream-outputs", false, "Stream each action's stdout/stderr to the terminal in real-time as execution progresses")
+	flag.StringVar(&outputFilesStr, "output-files", "", "Comma-separated output file paths to declare on the action")
+	flag.StringVar(&outputDirsStr, "output-dirs", "", "Comma-separated output directory paths to declare on the action")
+	flag.StringVar(&cfg.BrowserURL, "browser-url", "", "Buildbarn Browser base URL for digest links (e.g. http://browser.example.com)")
 
 	flag.StringVar(&cfg.OutputFile, "output", "", "Path for JSON output file")
 	flag.BoolVar(&cfg.Verbose, "verbose", false, "Enable verbose per-action logging")
@@ -116,6 +133,13 @@ func ParseFlags() *Config {
 	}
 
 	cfg.SaltMode = SaltMode(saltMode)
+
+	if outputFilesStr != "" {
+		cfg.OutputFiles = strings.Split(outputFilesStr, ",")
+	}
+	if outputDirsStr != "" {
+		cfg.OutputDirs = strings.Split(outputDirsStr, ",")
+	}
 
 	return cfg
 }

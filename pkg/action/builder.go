@@ -102,5 +102,12 @@ func (b *Builder) Build(actionIndex int) *command.Command {
 		Timeout:  b.cfg.Timeout,
 	}
 
+	if len(b.cfg.OutputFiles) > 0 {
+		cmd.OutputFiles = b.cfg.OutputFiles
+	}
+	if len(b.cfg.OutputDirs) > 0 {
+		cmd.OutputDirs = b.cfg.OutputDirs
+	}
+
 	return cmd
 }

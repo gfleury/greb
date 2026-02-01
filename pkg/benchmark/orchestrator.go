@@ -3,12 +3,15 @@ package benchmark
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/bazelbuild/remote-apis-sdks/go/pkg/command"
+	"github.com/bazelbuild/remote-apis-sdks/go/pkg/digest"
 
 	"github.com/gfleury/greb/pkg/action"
 	"github.com/gfleury/greb/pkg/client"
@@ -126,7 +129,14 @@ func (o *Orchestrator) executeOne(ctx context.Context, workerID, actionIdx int) 
 	cmd := o.builder.Build(actionIdx)
 	start := time.Now()
 
-	result, metadata := o.client.ExecuteAction(ctx, cmd)
+	collectOutputs := o.cfg.CollectOutputs || o.cfg.PrintOutputs || o.cfg.StreamOutputs
+	var streamTo io.Writer
+	if o.cfg.StreamOutputs {
+		streamTo = os.Stderr
+	}
+	execOut := o.client.ExecuteAction(ctx, cmd, collectOutputs, streamTo)
+	result := execOut.Result
+	metadata := execOut.Metadata
 
 	record := metrics.ActionRecord{
 		Index:     actionIdx,
@@ -159,7 +169,28 @@ func (o *Orchestrator) executeOne(ctx context.Context, workerID, actionIdx int) 
 		}
 	}
 
+	if collectOutputs {
+		if len(execOut.Stdout) > 0 {
+			record.Stdout = string(execOut.Stdout)
+		}
+		if len(execOut.Stderr) > 0 {
+			record.Stderr = string(execOut.Stderr)
+		}
+	}
+
+	if collectOutputs && metadata != nil {
+		record.OutputFileDigests = formatDigestMap(metadata.OutputFileDigests, o.cfg.BrowserURL, o.cfg.InstanceName)
+		record.OutputDirDigests = formatDigestMap(metadata.OutputDirectoryDigests, o.cfg.BrowserURL, o.cfg.InstanceName)
+		record.StdoutDigest = formatDigest(metadata.StdoutDigest, o.cfg.BrowserURL, o.cfg.InstanceName)
+		record.StderrDigest = formatDigest(metadata.StderrDigest, o.cfg.BrowserURL, o.cfg.InstanceName)
+	}
+
 	o.collector.Record(record)
+
+	if o.cfg.PrintOutputs {
+		fmt.Fprintf(os.Stderr, "\n--- Action %d stdout ---\n%s", actionIdx, string(execOut.Stdout))
+		fmt.Fprintf(os.Stderr, "--- Action %d stderr ---\n%s", actionIdx, string(execOut.Stderr))
+	}
 
 	if o.cfg.Verbose {
 		status := "OK"
@@ -174,6 +205,27 @@ func (o *Orchestrator) executeOne(ctx context.Context, workerID, actionIdx int) 
 			record.TotalDuration, record.Timings.Upload,
 			record.Timings.QueueWait, record.Timings.Execution)
 	}
+}
+
+func formatDigest(d digest.Digest, browserURL, instanceName string) string {
+	if d.Hash == "" {
+		return ""
+	}
+	if browserURL != "" {
+		return fmt.Sprintf("%s/blobs/%s/%s/%d/", strings.TrimRight(browserURL, "/"), instanceName, d.Hash, d.Size)
+	}
+	return d.String()
+}
+
+func formatDigestMap(m map[string]digest.Digest, browserURL, instanceName string) map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, d := range m {
+		out[k] = formatDigest(d, browserURL, instanceName)
+	}
+	return out
 }
 
 func durationFromInterval(ti *command.TimeInterval) time.Duration {
