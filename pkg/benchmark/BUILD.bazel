@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "benchmark",
+    srcs = ["orchestrator.go"],
+    importpath = "github.com/gfleury/greb/pkg/benchmark",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/action",
+        "//pkg/client",
+        "//pkg/config",
+        "//pkg/metrics",
+        "@com_github_bazelbuild_remote_apis_sdks//go/pkg/command",
+    ],
+)

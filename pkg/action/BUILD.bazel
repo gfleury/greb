@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "action",
+    srcs = ["builder.go"],
+    importpath = "github.com/gfleury/greb/pkg/action",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/config",
+        "@com_github_bazelbuild_remote_apis_sdks//go/pkg/command",
+        "@com_github_google_uuid//:uuid",
+    ],
+)

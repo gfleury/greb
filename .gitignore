@@ -1,0 +1,12 @@
+# Bazel
+bazel-*
+
+# Compiled binary
+greb
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
